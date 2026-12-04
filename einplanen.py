@@ -2,7 +2,7 @@
 """Bereitet fertig gerenderte Tage als ENTWURF für den Autopost vor (lokal, nichts wird hochgeladen).
 
   python3 einplanen.py 2026-12-08 Tag35 Tag36 Tag37   # Tag35 → 08.12., Tag36 → 09.12., …
-  python3 einplanen.py 2026-12-08 Tag35 --nur feed,reel
+  python3 einplanen.py 2026-12-08 Tag35 --nur feed,karussell,reel   # Standard: nur feed,karussell
 
 Quelle: ../Woche-NEU/TagNN (auch ../Woche-NEU/Archiv/TagNN), Dateien wie Tag44_Beitrag.png,
 Tag44_Karussell_1.png …, Tag44_Reel.mp4 und die passenden *_Caption.txt.
@@ -98,7 +98,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("start", help="Datum des ersten Tags, z. B. 2026-12-08")
     ap.add_argument("tage", nargs="+", help="Quell-Tage, z. B. Tag35 Tag36")
-    ap.add_argument("--nur", default="feed,karussell,reel")
+    ap.add_argument("--nur", default="feed,karussell")  # Reels vorerst nicht (Vivien 04.12.2026: ohne Ton)
     args = ap.parse_args()
     nur = set(args.nur.split(","))
     start = date.fromisoformat(args.start)
