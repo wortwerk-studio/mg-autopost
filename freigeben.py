@@ -49,7 +49,13 @@ def main():
     git("add", "queue")
     git("commit", "-m", f"Freigabe {ordner[0].name[:10]} bis {ordner[-1].name[:10]}")
     git("pull", "--rebase", "--quiet")
-    git("push", "--quiet")
+    try:
+        subprocess.run(["git", "-C", str(ROOT), "push", "--quiet"], check=True, text=True,
+                       capture_output=True, env={**__import__("os").environ, "GIT_TERMINAL_PROMPT": "0"})
+    except subprocess.CalledProcessError:
+        print("Commit ist fertig, aber der Push braucht GitHub Desktop "
+              "(Repository mg-autopost → „Push origin“). Erst danach ist die Freigabe online.")
+        return
     print("Hochgeladen. GitHub veröffentlicht die Beiträge zu den eingetragenen Zeiten.")
 
 
