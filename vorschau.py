@@ -51,7 +51,7 @@ def main():
 <style>
 body{{font-family:-apple-system,system-ui,sans-serif;margin:24px;background:#f6f4f1;color:#222}}
 h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:17px;margin:28px 0 10px}} small{{color:#888;font-weight:400}}
-.reihe{{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));gap:16px}}
+.reihe{{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:16px}}
 article{{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 3px #0001}}
 header{{font-size:14px;margin-bottom:8px}}
 .medien img,.medien video{{width:100%;border-radius:6px;display:block}}

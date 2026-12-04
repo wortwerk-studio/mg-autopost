@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Bereitet fertig gerenderte Tage als ENTWURF für den Autopost vor (lokal, nichts wird hochgeladen).
 
-  python3 einplanen.py 2026-12-08 Tag35 Tag36 Tag37   # Tag35 → 08.12., Tag36 → 09.12., …
-  python3 einplanen.py 2026-12-08 Tag35 --nur feed,karussell,reel   # Standard: nur feed,karussell
+  python3 einplanen.py 2026-12-07 Tag45 Tag46 Tag47   # Tag45 → 07.12., Tag46 → 08.12., …
 
-Quelle: ../Woche-NEU/TagNN (auch ../Woche-NEU/Archiv/TagNN), Dateien wie Tag44_Beitrag.png,
-Tag44_Karussell_1.png …, Tag44_Reel.mp4 und die passenden *_Caption.txt.
+Zeiten und Typen pro Tag kommen aus config.json → "slots" (seit 04.12.2026: 09 Beitrag A,
+12 Karussell A, 17 Beitrag B, 20 Karussell B; keine Reels).
+Quelle: ../Woche-NEU/TagNN (auch ../Woche-NEU/Archiv/TagNN), Dateien je Teil A/B:
+TagNN_Beitrag-A.png, TagNN_Karussell-A_1.png …, TagNN_Beitrag-A_Caption.txt, TagNN_Karussell-A_Caption.txt.
+Ältere Tage ohne „-A/-B“ (Tag44_Beitrag.png, Tag44_Karussell_1.png) gelten als Teil A.
 iCloud-Dubletten („… 2.png“) werden ignoriert.
 Ergebnis: entwurf/<YYYY-MM-DD>_<HHMM>_<typ>/ mit post.json und Medien (JPG/MP4, ASCII-Namen),
 danach vorschau.py → entwurf/vorschau.html.  Freigabe: freigeben.py (erst nach Ja).
@@ -50,6 +52,16 @@ def caption(ordner, tag, art):
     return f.read_text(encoding="utf-8").strip()
 
 
+def art_name(ordner, tag, art, teil):
+    """„Beitrag-A“ usw.; ältere Tage ohne Teil-Suffix gelten als Teil A."""
+    neu = f"{art}-{teil}"
+    if (ordner / f"{tag}_{neu}_Caption.txt").exists():
+        return neu
+    if teil == "A" and (ordner / f"{tag}_{art}_Caption.txt").exists():
+        return art
+    return None
+
+
 def pruefe_caption(text, wo):
     warn = []
     if len(text) > 2200:
@@ -69,8 +81,7 @@ def als_jpg(src, ziel):
         sys.exit(f"{ziel} ist größer als 8 MB.")
 
 
-def schreibe(datum, typ, tag, medien_src, text, warnungen):
-    zeit = CONFIG["zeiten"][typ]
+def schreibe(datum, zeit, typ, tag, medien_src, text, warnungen):
     name = f"{datum.isoformat()}_{zeit.replace(':', '')}_{typ}"
     d = ENTWURF / name
     if d.exists():
@@ -98,9 +109,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("start", help="Datum des ersten Tags, z. B. 2026-12-08")
     ap.add_argument("tage", nargs="+", help="Quell-Tage, z. B. Tag35 Tag36")
-    ap.add_argument("--nur", default="feed,karussell")  # Reels vorerst nicht (Vivien 04.12.2026: ohne Ton)
     args = ap.parse_args()
-    nur = set(args.nur.split(","))
     start = date.fromisoformat(args.start)
     warnungen = []
 
@@ -108,16 +117,20 @@ def main():
         datum = start + timedelta(days=i)
         o = finde_tag(tag)
         print(f"{tag} → {datum:%a %d.%m.%Y}")
-        if "feed" in nur:
-            schreibe(datum, "feed", tag, [o / f"{tag}_Beitrag.png"], caption(o, tag, "Beitrag"), warnungen)
-        if "karussell" in nur:
-            slides = [p for p in o.glob(f"{tag}_Karussell_*.png") if not DUBLETTE.search(p.name)]
-            slides.sort(key=lambda p: int(re.search(r"_(\d+)\.png$", p.name).group(1)))
-            if not 2 <= len(slides) <= 20:
-                sys.exit(f"{tag}: {len(slides)} Karussell-Slides (erlaubt 2–20).")
-            schreibe(datum, "karussell", tag, slides, caption(o, tag, "Karussell"), warnungen)
-        if "reel" in nur:
-            schreibe(datum, "reel", tag, [o / f"{tag}_Reel.mp4"], caption(o, tag, "Reel"), warnungen)
+        for slot in CONFIG["slots"]:
+            typ, teil, zeit = slot["typ"], slot["teil"], slot["zeit"]
+            art = art_name(o, tag, "Beitrag" if typ == "feed" else "Karussell", teil)
+            if art is None:
+                warnungen.append(f"{tag}: kein {typ} Teil {teil} gefunden – {zeit} Uhr bleibt leer")
+                continue
+            if typ == "feed":
+                medien = [o / f"{tag}_{art}.png"]
+            else:
+                medien = [p for p in o.glob(f"{tag}_{art}_*.png") if not DUBLETTE.search(p.name)]
+                medien.sort(key=lambda p: int(re.search(r"_(\d+)\.png$", p.name).group(1)))
+                if not 2 <= len(medien) <= 20:
+                    sys.exit(f"{tag} {art}: {len(medien)} Slides (erlaubt 2–20).")
+            schreibe(datum, zeit, typ, tag, medien, caption(o, tag, art), warnungen)
 
     for w in warnungen:
         print("WARNUNG:", w)

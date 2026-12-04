@@ -3,12 +3,29 @@
   "repo": "mg-autopost",
   "instagram_username": "menschlichgesagt",
   "zeitzone": "Europe/Berlin",
-  "zeiten": {
-    "feed": "12:00",
-    "karussell": "15:00",
-    "reel": "20:00"
-  },
   "max_verspaetung_stunden": 6,
   "api_version": "v27.0",
-  "instagram_user_id": "17841415082981454"
+  "instagram_user_id": "17841415082981454",
+  "slots": [
+    {
+      "zeit": "09:00",
+      "typ": "feed",
+      "teil": "A"
+    },
+    {
+      "zeit": "12:00",
+      "typ": "karussell",
+      "teil": "A"
+    },
+    {
+      "zeit": "17:00",
+      "typ": "feed",
+      "teil": "B"
+    },
+    {
+      "zeit": "20:00",
+      "typ": "karussell",
+      "teil": "B"
+    }
+  ]
 }
