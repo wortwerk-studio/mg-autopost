@@ -26,7 +26,8 @@ QUEUE = ROOT / "queue"
 STATE = ROOT / "state" / "posted.json"
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 TZ = ZoneInfo(CONFIG["zeitzone"])
-API = f"https://graph.instagram.com/{CONFIG['api_version']}"
+IG_HOST = "https://graph.instagram.com"
+FB_HOST = "https://graph.facebook.com"
 
 
 class ApiFehler(Exception):
@@ -89,24 +90,71 @@ def _pruefe(r):
     return data
 
 
+def lies_token():
+    """Liest IG_TOKEN und entfernt Leerzeichen, Zeilenumbrüche und Anführungszeichen
+    (passiert leicht beim Einfügen). Gibt nie den Schlüssel selbst aus."""
+    roh = os.environ.get("IG_TOKEN") or ""
+    token = roh.strip().strip('"').strip("'").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    return token
+
+
+def token_art(token):
+    if token.startswith("IG"):
+        return "instagram"
+    if token.startswith("EAA"):
+        return "facebook"
+    return "unbekannt"
+
+
 class Instagram:
+    """Spricht graph.instagram.com (Schlüssel aus „Instagram-Login“, beginnt mit IG…) oder
+    graph.facebook.com (Schlüssel aus „Facebook-Login“, beginnt mit EAA…)."""
+
     def __init__(self, token):
         self.s = requests.Session()
         self.s.headers["Authorization"] = f"Bearer {token}"
         self.token = token
+        self.art = token_art(token)
+        host = FB_HOST if self.art == "facebook" else IG_HOST
+        self.api = f"{host}/{CONFIG['api_version']}"
 
     def get(self, pfad, **params):
-        return _pruefe(self.s.get(f"{API}/{pfad}", params=params, timeout=60))
+        return _pruefe(self.s.get(f"{self.api}/{pfad}", params=params, timeout=60))
 
     def post(self, pfad, **params):
-        return _pruefe(self.s.post(f"{API}/{pfad}", data=params, timeout=120))
+        return _pruefe(self.s.post(f"{self.api}/{pfad}", data=params, timeout=120))
+
+    def _pruefe_name(self, name):
+        if name != CONFIG["instagram_username"]:
+            raise ApiFehler(f"Falsches Konto verbunden: @{name} "
+                            f"statt @{CONFIG['instagram_username']}. Abbruch.")
 
     def konto(self):
-        me = self.get("me", fields="user_id,username")
-        if me.get("username") != CONFIG["instagram_username"]:
-            raise ApiFehler(f"Falsches Konto verbunden: @{me.get('username')} "
-                            f"statt @{CONFIG['instagram_username']}. Abbruch.")
-        return me.get("user_id") or me["id"]
+        if self.art != "facebook":
+            me = self.get("me", fields="user_id,username")
+            self._pruefe_name(me.get("username"))
+            return me.get("user_id") or me["id"]
+        # Facebook-Schlüssel: Instagram-Konto über die verknüpfte Facebook-Seite finden
+        feld = "instagram_business_account{id,username}"
+        kandidaten = []
+        try:
+            kandidaten = [a.get("instagram_business_account") for a in
+                          self.get("me/accounts", fields=feld, limit=100).get("data", [])]
+        except ApiFehler:
+            pass
+        if not any(kandidaten):
+            try:  # Seiten-Schlüssel: „me“ ist die Seite selbst
+                kandidaten = [self.get("me", fields=feld).get("instagram_business_account")]
+            except ApiFehler:
+                pass
+        for k in kandidaten:
+            if k and k.get("username") == CONFIG["instagram_username"]:
+                return k["id"]
+        namen = [f"@{k.get('username')}" for k in kandidaten if k]
+        raise ApiFehler("Facebook-Schlüssel erkannt, aber kein Zugriff auf "
+                        f"@{CONFIG['instagram_username']} (gefunden: {', '.join(namen) or 'keins'}).")
 
     def warte_fertig(self, container_id, max_sek=300):
         start = time.time()
@@ -208,7 +256,7 @@ def cmd_run(args):
             speichere_state(state)
         return 0
 
-    token = os.environ.get("IG_TOKEN")
+    token = lies_token()
     if not token:
         log("FEHLER: IG_TOKEN fehlt.")
         return 1
@@ -243,10 +291,13 @@ def cmd_run(args):
 
 
 def cmd_check(args):
-    token = os.environ.get("IG_TOKEN")
+    token = lies_token()
     if not token:
         log("FEHLER: IG_TOKEN fehlt.")
         return 1
+    roh = os.environ.get("IG_TOKEN") or ""
+    log(f"Schlüssel: Art {token_art(token)}, {len(token)} Zeichen"
+        f"{', Leerzeichen/Anführungszeichen entfernt' if roh != token else ''}.")
     ig = Instagram(token)
     ig_id = ig.konto()
     lim = ig.get(f"{ig_id}/content_publishing_limit", fields="quota_usage,config")
@@ -255,11 +306,14 @@ def cmd_check(args):
 
 
 def cmd_refresh(args):
-    token = os.environ.get("IG_TOKEN")
+    token = lies_token()
     gh = os.environ.get("GH_SECRETS_TOKEN")
     if not token:
         log("FEHLER: IG_TOKEN fehlt.")
         return 1
+    if token_art(token) == "facebook":
+        log("Hinweis: Facebook-Schlüssel – automatische Verlängerung nur für Instagram-Schlüssel.")
+        return 0
     if not gh:
         log("Hinweis: GH_SECRETS_TOKEN fehlt – Schlüssel wird nicht automatisch verlängert "
             "(der Instagram-Schlüssel gilt 60 Tage ab Erstellung).")
