@@ -9,6 +9,7 @@ Quelle: ../Woche-NEU/TagNN (auch ../Woche-NEU/Archiv/TagNN), Dateien je Teil A/B
 TagNN_Beitrag-A.png, TagNN_Karussell-A_1.png …, TagNN_Beitrag-A_Caption.txt, TagNN_Karussell-A_Caption.txt.
 Ältere Tage ohne „-A/-B“ (Tag44_Beitrag.png, Tag44_Karussell_1.png) gelten als Teil A.
 iCloud-Dubletten („… 2.png“) werden ignoriert.
+Zwei ältere Tage an einem Datum: „Tag35+Tag36“ → Teil A aus Tag35, Teil B aus Tag36 (dessen Teil A).
 Ergebnis: entwurf/<YYYY-MM-DD>_<HHMM>_<typ>/ mit post.json und Medien (JPG/MP4, ASCII-Namen),
 danach vorschau.py → entwurf/vorschau.html.  Freigabe: freigeben.py (erst nach Ja).
 """
@@ -113,12 +114,16 @@ def main():
     start = date.fromisoformat(args.start)
     warnungen = []
 
-    for i, tag in enumerate(args.tage):
+    for i, eintrag in enumerate(args.tage):
         datum = start + timedelta(days=i)
-        o = finde_tag(tag)
-        print(f"{tag} → {datum:%a %d.%m.%Y}")
+        teile = eintrag.split("+")
+        print(f"{eintrag} → {datum:%a %d.%m.%Y}")
         for slot in CONFIG["slots"]:
             typ, teil, zeit = slot["typ"], slot["teil"], slot["zeit"]
+            tag = teile[0]
+            if len(teile) == 2 and teil == "B":
+                tag, teil = teile[1], "A"
+            o = finde_tag(tag)
             art = art_name(o, tag, "Beitrag" if typ == "feed" else "Karussell", teil)
             if art is None:
                 warnungen.append(f"{tag}: kein {typ} Teil {teil} gefunden – {zeit} Uhr bleibt leer")
