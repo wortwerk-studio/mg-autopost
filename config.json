@@ -1,0 +1,13 @@
+{
+  "github_user": "wortwerk-studio",
+  "repo": "mg-autopost",
+  "instagram_username": "menschlichgesagt",
+  "zeitzone": "Europe/Berlin",
+  "zeiten": {
+    "feed": "12:00",
+    "karussell": "15:00",
+    "reel": "20:00"
+  },
+  "max_verspaetung_stunden": 6,
+  "api_version": "v27.0"
+}

@@ -1,0 +1,5 @@
+entwurf/
+__pycache__/
+.DS_Store
+.env
+ANLEITUNG.md

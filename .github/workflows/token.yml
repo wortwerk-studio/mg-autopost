@@ -1,0 +1,24 @@
+name: schluessel-verlaengern
+
+on:
+  schedule:
+    - cron: "15 5 * * 1"   # montags
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verlaengern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet requests pynacl
+      - env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+        run: python autopost.py refresh-token
