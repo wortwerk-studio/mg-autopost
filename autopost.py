@@ -152,9 +152,20 @@ class Instagram:
         for k in kandidaten:
             if k and k.get("username") == CONFIG["instagram_username"]:
                 return k["id"]
+        if CONFIG.get("instagram_user_id"):  # Systemnutzer-Schlüssel: Konto direkt abfragen
+            try:
+                k = self.get(CONFIG["instagram_user_id"], fields="id,username")
+                self._pruefe_name(k.get("username"))
+                return k["id"]
+            except ApiFehler as e:
+                kandidaten.append(None)
+                letzter = e
+        else:
+            letzter = None
         namen = [f"@{k.get('username')}" for k in kandidaten if k]
         raise ApiFehler("Facebook-Schlüssel erkannt, aber kein Zugriff auf "
-                        f"@{CONFIG['instagram_username']} (gefunden: {', '.join(namen) or 'keins'}).")
+                        f"@{CONFIG['instagram_username']} (gefunden: {', '.join(namen) or 'keins'}"
+                        f"{'; direkt: ' + str(letzter) if letzter else ''}).")
 
     def warte_fertig(self, container_id, max_sek=300):
         start = time.time()
