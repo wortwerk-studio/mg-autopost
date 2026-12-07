@@ -201,11 +201,24 @@ class Instagram:
         data = self.get(f"{ig_id}/media", fields="caption,timestamp", limit=15).get("data", [])
         return {(m.get("caption") or "").strip() for m in data}
 
+    def _container(self, ig_id, ki, **params):
+        """Haupt-Container anlegen. ki=True setzt Instagrams KI-Kennzeichnung („KI-Info“,
+        Parameter is_ai_generated, nur am Haupt-/Karussell-Container, nie an Karussell-Kindern).
+        Lehnt Instagram den Parameter ab, wird ohne ihn erneut versucht, damit der Beitrag
+        trotzdem erscheint (Hinweis im Log)."""
+        if ki:
+            try:
+                return self.post(f"{ig_id}/media", is_ai_generated="true", **params)["id"]
+            except ApiFehler as e:
+                log(f"KI-Kennzeichnung abgelehnt ({e}) – poste ohne Kennzeichnung")
+        return self.post(f"{ig_id}/media", **params)["id"]
+
     def veroeffentliche(self, ig_id, post):
         o, typ, cap = post["ordner"], post["typ"], post["caption"]
+        ki = bool(post.get("ki_label"))
         if typ == "feed":
-            c = self.post(f"{ig_id}/media", image_url=media_url(o, post["medien"][0]),
-                          caption=cap)["id"]
+            c = self._container(ig_id, ki, image_url=media_url(o, post["medien"][0]),
+                                caption=cap)
         elif typ == "karussell":
             kinder = []
             for datei in post["medien"]:
@@ -214,12 +227,12 @@ class Instagram:
                 kinder.append(k)
             for k in kinder:
                 self.warte_fertig(k, max_sek=120)
-            c = self.post(f"{ig_id}/media", media_type="CAROUSEL",
-                          children=",".join(kinder), caption=cap)["id"]
+            c = self._container(ig_id, ki, media_type="CAROUSEL",
+                                children=",".join(kinder), caption=cap)
         elif typ == "reel":
-            c = self.post(f"{ig_id}/media", media_type="REELS",
-                          video_url=media_url(o, post["medien"][0]),
-                          caption=cap, share_to_feed="true")["id"]
+            c = self._container(ig_id, ki, media_type="REELS",
+                                video_url=media_url(o, post["medien"][0]),
+                                caption=cap, share_to_feed="true")
         else:
             raise ApiFehler(f"Unbekannter Typ {typ}")
         self.warte_fertig(c, max_sek=420 if typ == "reel" else 180)
