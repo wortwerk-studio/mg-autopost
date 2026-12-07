@@ -248,28 +248,27 @@ class Facebook:
                           headers={"Authorization": f"Bearer {self.seite_token}"})
         return _pruefe(r)
 
-    def _passt(self, s):
-        if CONFIG.get("facebook_page_id"):
-            return str(s.get("id")) == str(CONFIG["facebook_page_id"])
-        return (s.get("instagram_business_account") or {}).get("username") == CONFIG["instagram_username"]
-
     def _seite(self, token):
-        feld = "id,name,access_token,instagram_business_account{username}"
-        try:  # Nutzer- oder Systemnutzer-Schlüssel: Seiten auflisten
-            for s in self._get("me/accounts", token, fields=feld, limit=100).get("data", []):
-                if self._passt(s) and s.get("access_token"):
+        meldungen = []
+        pid = CONFIG.get("facebook_page_id")
+        if pid:  # Seite direkt abfragen – klappt auch mit Systemnutzern, die nur „Inhalte“ dürfen
+            try:
+                s = self._get(str(pid), token, fields="id,name,access_token")
+                if s.get("access_token"):
                     return s["id"], s.get("name"), s["access_token"]
-        except ApiFehler:
-            pass
-        try:  # Seiten-Schlüssel: „me" ist die Seite selbst
-            me = self._get("me", token, fields="id,name,instagram_business_account{username}")
-            if self._passt(me):
-                return me["id"], me.get("name"), token
-        except ApiFehler:
-            pass
-        raise ApiFehler("Keine Facebook-Seite mit verknüpftem "
-                        f"@{CONFIG['instagram_username']} gefunden (Schlüssel braucht "
-                        "pages_show_list, pages_read_engagement, pages_manage_posts).")
+                meldungen.append(f"Seite {pid}: kein Seiten-Schlüssel erhalten")
+            except ApiFehler as e:
+                meldungen.append(f"Seite {pid}: {e}")
+        try:  # Nutzer- oder Systemnutzer-Schlüssel: Seiten auflisten
+            daten = self._get("me/accounts", token, fields="id,name,access_token", limit=100).get("data", [])
+            for s in daten:
+                if (str(s.get("id")) == str(pid) if pid else True) and s.get("access_token"):
+                    if pid or len(daten) == 1:
+                        return s["id"], s.get("name"), s["access_token"]
+            meldungen.append(f"me/accounts: {len(daten)} Seite(n), keine passende")
+        except ApiFehler as e:
+            meldungen.append(f"me/accounts: {e}")
+        raise ApiFehler("Keine Facebook-Seite zum Posten gefunden – " + " | ".join(meldungen))
 
     def veroeffentliche(self, post):
         o, typ, cap = post["ordner"], post["typ"], post["caption"]
