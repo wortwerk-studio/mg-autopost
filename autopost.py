@@ -8,6 +8,11 @@ EIN fälliger Beitrag veröffentlicht. Der Stand steht in state/posted.json.
   python3 autopost.py run --dry-run [--now 2026-12-08T12:10]
   python3 autopost.py refresh-token            # Schlüssel verlängern (braucht IG_TOKEN, GH_SECRETS_TOKEN)
   python3 autopost.py check                    # Schlüssel und Konto prüfen
+
+Facebook: Jeder Beitrag wird zusätzlich auf der mit Instagram verknüpften Facebook-Seite
+gepostet, wenn ein Facebook-Schlüssel (EAA…, Recht pages_manage_posts) da ist – aus dem
+Secret FB_TOKEN, sonst aus IG_TOKEN, falls das schon ein Facebook-Schlüssel ist.
+Klappt Facebook nicht, bleibt der Instagram-Post trotzdem stehen (nur Warnung im Log).
 """
 import argparse
 import base64
@@ -98,6 +103,18 @@ def lies_token():
     if token.lower().startswith("bearer "):
         token = token[7:].strip()
     return token
+
+
+def lies_fb_token():
+    """Facebook-Schlüssel für die Seite: FB_TOKEN, sonst IG_TOKEN, wenn es ein EAA-Schlüssel ist."""
+    roh = os.environ.get("FB_TOKEN") or ""
+    token = roh.strip().strip('"').strip("'").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    if token:
+        return token
+    ig = lies_token()
+    return ig if token_art(ig) == "facebook" else ""
 
 
 def token_art(token):
@@ -214,6 +231,86 @@ class Instagram:
         return media_id, link
 
 
+class Facebook:
+    """Postet auf die Facebook-Seite, die mit @menschlichgesagt verknüpft ist."""
+
+    def __init__(self, token):
+        self.api = f"{FB_HOST}/{CONFIG['api_version']}"
+        self.seite_id, self.seite_name, self.seite_token = self._seite(token)
+
+    def _get(self, pfad, token, **params):
+        r = requests.get(f"{self.api}/{pfad}", params=params, timeout=60,
+                         headers={"Authorization": f"Bearer {token}"})
+        return _pruefe(r)
+
+    def _post(self, pfad, **params):
+        r = requests.post(f"{self.api}/{pfad}", data=params, timeout=300,
+                          headers={"Authorization": f"Bearer {self.seite_token}"})
+        return _pruefe(r)
+
+    def _passt(self, s):
+        if CONFIG.get("facebook_page_id"):
+            return str(s.get("id")) == str(CONFIG["facebook_page_id"])
+        return (s.get("instagram_business_account") or {}).get("username") == CONFIG["instagram_username"]
+
+    def _seite(self, token):
+        feld = "id,name,access_token,instagram_business_account{username}"
+        try:  # Nutzer- oder Systemnutzer-Schlüssel: Seiten auflisten
+            for s in self._get("me/accounts", token, fields=feld, limit=100).get("data", []):
+                if self._passt(s) and s.get("access_token"):
+                    return s["id"], s.get("name"), s["access_token"]
+        except ApiFehler:
+            pass
+        try:  # Seiten-Schlüssel: „me" ist die Seite selbst
+            me = self._get("me", token, fields="id,name,instagram_business_account{username}")
+            if self._passt(me):
+                return me["id"], me.get("name"), token
+        except ApiFehler:
+            pass
+        raise ApiFehler("Keine Facebook-Seite mit verknüpftem "
+                        f"@{CONFIG['instagram_username']} gefunden (Schlüssel braucht "
+                        "pages_show_list, pages_read_engagement, pages_manage_posts).")
+
+    def veroeffentliche(self, post):
+        o, typ, cap = post["ordner"], post["typ"], post["caption"]
+        if typ == "feed":
+            r = self._post(f"{self.seite_id}/photos", url=media_url(o, post["medien"][0]),
+                           message=cap, published="true")
+            pid = r.get("post_id") or r["id"]
+        elif typ == "karussell":
+            fotos = [self._post(f"{self.seite_id}/photos", url=media_url(o, d),
+                                published="false")["id"] for d in post["medien"]]
+            felder = {f"attached_media[{i}]": json.dumps({"media_fbid": f})
+                      for i, f in enumerate(fotos)}
+            pid = self._post(f"{self.seite_id}/feed", message=cap, **felder)["id"]
+        elif typ == "reel":
+            pid = self._post(f"{self.seite_id}/videos", file_url=media_url(o, post["medien"][0]),
+                             description=cap)["id"]
+        else:
+            raise ApiFehler(f"Unbekannter Typ {typ}")
+        return pid, f"https://www.facebook.com/{pid}"
+
+
+def facebook_mitposten(p, eintrag):
+    """Nach erfolgreichem Instagram-Post auch auf Facebook posten. Fehler nur als Warnung."""
+    if not CONFIG.get("facebook_mitposten"):
+        return  # Schalter in config.json – erst nach Viviens Ja auf true
+    token = lies_fb_token()
+    if not token:
+        log("Hinweis: kein Facebook-Schlüssel (FB_TOKEN) – nur auf Instagram gepostet.")
+        eintrag["facebook"] = "kein_schluessel"
+        return
+    try:
+        fb = Facebook(token)
+        pid, link = fb.veroeffentliche(p)
+        eintrag["facebook"] = link
+        log(f"Auch auf Facebook ({fb.seite_name}): {link}")
+    except Exception as e:  # Instagram ist schon gepostet – Facebook darf den Lauf nie abbrechen
+        eintrag["facebook"] = "fehler"
+        eintrag["facebook_meldung"] = str(e)[:300]
+        log(f"WARNUNG: Instagram ok, aber Facebook fehlgeschlagen: {e}")
+
+
 # ---------------------------------------------------------------- Befehle
 
 def url_erreichbar(url):
@@ -293,11 +390,14 @@ def cmd_run(args):
         speichere_state(state)
         return 1
 
-    state[p["ordner"]] = {"status": "veroeffentlicht", "media_id": media_id, "link": link,
-                          "gepostet": datetime.now(TZ).isoformat(timespec="minutes")}
+    eintrag = {"status": "veroeffentlicht", "media_id": media_id, "link": link,
+               "gepostet": datetime.now(TZ).isoformat(timespec="minutes")}
+    state[p["ordner"]] = eintrag
     state.get("_fehlversuche", {}).pop(p["ordner"], None)
-    speichere_state(state)
+    speichere_state(state)  # Instagram-Stand sofort sichern
     log(f"Veröffentlicht: {p['ordner']} → {link or media_id}")
+    facebook_mitposten(p, eintrag)
+    speichere_state(state)
     return 0
 
 
@@ -313,6 +413,17 @@ def cmd_check(args):
     ig_id = ig.konto()
     lim = ig.get(f"{ig_id}/content_publishing_limit", fields="quota_usage,config")
     log(f"Verbunden mit @{CONFIG['instagram_username']} (ID {ig_id}). Limit: {json.dumps(lim.get('data', lim))}")
+    fb_token = lies_fb_token()
+    if not fb_token:
+        log("Facebook: kein Schlüssel (Secret FB_TOKEN fehlt) – es wird nur auf Instagram gepostet.")
+        return 0
+    try:
+        fb = Facebook(fb_token)
+        an = "aktiv" if CONFIG.get("facebook_mitposten") else "AUS (config.json facebook_mitposten)"
+        log(f"Facebook: verbunden mit Seite „{fb.seite_name}“ (ID {fb.seite_id}) – Mitposten {an}.")
+    except (ApiFehler, requests.RequestException) as e:
+        log(f"Facebook: FEHLER – {e}")
+        return 1
     return 0
 
 

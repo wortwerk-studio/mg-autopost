@@ -31,6 +31,7 @@ jobs:
       - name: Instagram
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          FB_TOKEN: ${{ secrets.FB_TOKEN }}
         run: python autopost.py ${{ github.event.inputs.modus || 'run' }}
       - name: Stand speichern
         if: always()
