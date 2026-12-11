@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Baut entwurf/vorschau.html: alle Entwürfe als Wochenübersicht zum Freigeben."""
+"""Baut entwurf/vorschau.html: alle Entwürfe als Wochenübersicht zum Freigeben.
+   python3 vorschau.py --geplant  ->  Geplant.html: alles, was in queue/ liegt und noch nicht gepostet ist."""
 import html
 import json
 from datetime import date
@@ -12,10 +13,18 @@ NAMEN = {"feed": "Beitrag", "karussell": "Karussell", "reel": "Reel"}
 
 
 def main():
+    import sys
+    geplant = "--geplant" in sys.argv
+    quelle = ROOT / "queue" if geplant else ENTWURF
+    erledigt = {}
+    if geplant and (ROOT / "state" / "posted.json").exists():
+        erledigt = json.loads((ROOT / "state" / "posted.json").read_text(encoding="utf-8"))
     posts = []
-    for d in sorted(ENTWURF.glob("*/post.json")):
+    for d in sorted(quelle.glob("*/post.json")):
+        if d.parent.name in erledigt:
+            continue
         p = json.loads(d.read_text(encoding="utf-8"))
-        p["ordner"] = d.parent.name
+        p["ordner"] = ("queue/" if geplant else "") + d.parent.name
         posts.append(p)
     if not posts:
         print("Keine Entwürfe.")
@@ -47,7 +56,7 @@ def main():
 
     erster, letzter = posts[0]["zeit"][:10], posts[-1]["zeit"][:10]
     seite = f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
-<title>Vorschau @menschlichgesagt</title>
+<title>{"Geplant" if geplant else "Vorschau"} @menschlichgesagt</title>
 <style>
 body{{font-family:-apple-system,system-ui,sans-serif;margin:24px;background:#f6f4f1;color:#222}}
 h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:17px;margin:28px 0 10px}} small{{color:#888;font-weight:400}}
@@ -59,11 +68,11 @@ header{{font-size:14px;margin-bottom:8px}}
 .medien.scroll img{{width:85%;flex:none;scroll-snap-align:start}}
 pre{{white-space:pre-wrap;font:13px/1.45 -apple-system,system-ui,sans-serif;margin:10px 0 0;color:#333}}
 </style></head><body>
-<h1>Vorschau @menschlichgesagt</h1>
-<p>{len(posts)} Beiträge vom {erster} bis {letzter}. Noch nichts ist eingeplant – erst nach deinem Ja.</p>
+<h1>{"Geplant" if geplant else "Vorschau"} @menschlichgesagt</h1>
+<p>{len(posts)} Beiträge vom {erster} bis {letzter}. {"Eingeplant – GitHub postet sie zu diesen Zeiten." if geplant else "Noch nichts ist eingeplant – erst nach deinem Ja."}</p>
 {''.join(teile)}
 </body></html>"""
-    out = ENTWURF / "vorschau.html"
+    out = ROOT / "Geplant.html" if geplant else ENTWURF / "vorschau.html"
     out.write_text(seite, encoding="utf-8")
     print(f"Vorschau: {out}")
 
