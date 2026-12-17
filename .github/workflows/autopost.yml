@@ -1,6 +1,9 @@
 name: autopost
 
 on:
+  push:   # nach jeder Freigabe sofort einmal prüfen, ob etwas fällig ist
+    branches: [main]
+    paths: ["queue/**", ".github/workflows/autopost.yml"]
   schedule:
     - cron: "7,37 * * * *"   # alle 30 Minuten (UTC); gepostet wird nur, was fällig ist
   workflow_dispatch:
