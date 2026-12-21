@@ -93,11 +93,12 @@ def main():
     raster.sort(reverse=True)
     W, H, gap = 360, 450, 6
     reihen = (len(raster) + 2) // 3
-    bild = Image.new("RGB", (3 * W + 2 * gap, reihen * H + (reihen - 1) * gap), "white")
-    for n, (_, pfad, _k) in enumerate(raster):
-        im = Image.open(pfad).convert("RGB").resize((W, H))
-        bild.paste(im, ((n % 3) * (W + gap), (n // 3) * (H + gap)))
-    bild.save(ZIEL / "00_Raster-Vorschau.png")
+    if reihen:  # nur Storys im Entwurf → kein Raster
+        bild = Image.new("RGB", (3 * W + 2 * gap, reihen * H + (reihen - 1) * gap), "white")
+        for n, (_, pfad, _k) in enumerate(raster):
+            im = Image.open(pfad).convert("RGB").resize((W, H))
+            bild.paste(im, ((n % 3) * (W + gap), (n // 3) * (H + gap)))
+        bild.save(ZIEL / "00_Raster-Vorschau.png")
 
     # Alle Captions in einer Datei (zum schnellen Lesen, auch am Handy)
     teile = []
@@ -109,7 +110,8 @@ def main():
         art = "Karussell" if p.get("typ") == "karussell" else "Beitrag"
         strich = "━" * 24
         teile.append(f"{strich}\n{TAGE[t.weekday()]} {t:%d.%m.} · {z[11:16]} Uhr · {art}\n{strich}\n\n{p.get('caption', '')}\n")
-    (ZIEL / "00_Alle-Captions.txt").write_text("\n".join(teile), encoding="utf-8")
+    if teile:
+        (ZIEL / "00_Alle-Captions.txt").write_text("\n".join(teile), encoding="utf-8")
 
     print(f"{ZIEL} · {len(je_tag)} Tage · {len(posts)} Posts")
 
