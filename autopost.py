@@ -457,12 +457,22 @@ def cmd_check(args):
     lim = ig.get(f"{ig_id}/content_publishing_limit", fields="quota_usage,config")
     log(f"Verbunden mit @{CONFIG['instagram_username']} (ID {ig_id}). Limit: {json.dumps(lim.get('data', lim))}")
     # Test (21.12.2026): Darf das Konto Instagram-Musik für Reels suchen? (Audio-API, nur lesen)
+    ergebnis = {"verbunden": f"@{CONFIG['instagram_username']}"}
     try:
         mus = ig.get("ig_audio", audio_type="music", user_id=ig_id, search_query="piano").get("data", [])
-        log(f"Musik für Reels (Audio-API): verfügbar, {len(mus)} Treffer für „piano“"
-            + (f", z. B. „{mus[0].get('title')}“ – {mus[0].get('display_artist')}" if mus else "") + ".")
+        ergebnis["reel_musik"] = "verfuegbar"
+        ergebnis["reel_musik_treffer"] = len(mus)
+        ergebnis["reel_musik_beispiele"] = [
+            {k: m.get(k) for k in ("title", "display_artist", "duration_in_ms", "is_ads_eligible")} for m in mus[:3]]
+        log(f"Musik für Reels (Audio-API): verfügbar, {len(mus)} Treffer für „piano“.")
     except (ApiFehler, requests.RequestException) as e:
+        ergebnis["reel_musik"] = "nicht_verfuegbar"
+        ergebnis["reel_musik_fehler"] = str(e)[:300]
         log(f"Musik für Reels (Audio-API): nicht verfügbar – {e}")
+    # Ergebnis ohne Zeitstempel speichern (öffentlich lesbar, keine Schlüssel) – nur geändert wird committet
+    ziel = ROOT / "state" / "check.json"
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    ziel.write_text(json.dumps(ergebnis, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     fb_token = lies_fb_token()
     if not fb_token:
         log("Facebook: kein Schlüssel (Secret FB_TOKEN fehlt) – es wird nur auf Instagram gepostet.")
