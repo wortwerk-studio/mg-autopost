@@ -462,6 +462,18 @@ def cmd_check(args):
         mus = ig.get("ig_audio", audio_type="music", user_id=ig_id, search_query="piano").get("data", [])
         ergebnis["reel_musik"] = "verfuegbar"
         ergebnis["reel_musik_treffer"] = len(mus)
+        for name, extra in (("trend", {}), ("suche_love", {"search_query": "love"})):
+            try:
+                d = ig.get("ig_audio", audio_type="music", user_id=ig_id, **extra).get("data", [])
+                ergebnis[f"reel_musik_{name}"] = [m.get("title") for m in d[:5]] or "leer"
+            except (ApiFehler, requests.RequestException) as e:
+                ergebnis[f"reel_musik_{name}"] = f"fehler: {str(e)[:200]}"
+        if not mus:  # ohne Treffer auch eigene Originaltöne testen
+            try:
+                d = ig.get("ig_audio", audio_type="original_sound", user_id=ig_id).get("data", [])
+                ergebnis["reel_originalton"] = len(d)
+            except (ApiFehler, requests.RequestException) as e:
+                ergebnis["reel_originalton"] = f"fehler: {str(e)[:200]}"
         ergebnis["reel_musik_beispiele"] = [
             {k: m.get(k) for k in ("title", "display_artist", "duration_in_ms", "is_ads_eligible")} for m in mus[:3]]
         log(f"Musik für Reels (Audio-API): verfügbar, {len(mus)} Treffer für „piano“.")
