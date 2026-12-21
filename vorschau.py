@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ENTWURF = ROOT / "entwurf"
 TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
-NAMEN = {"feed": "Beitrag", "karussell": "Karussell", "reel": "Reel"}
+NAMEN = {"feed": "Beitrag", "karussell": "Karussell", "reel": "Reel", "story": "Story"}
 
 
 def main():

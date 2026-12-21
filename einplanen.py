@@ -5,10 +5,13 @@
 
 Zeiten und Typen pro Tag kommen aus config.json → "slots" (seit 04.12.2026: 09 Beitrag A,
 12 Karussell A, 17 Beitrag B, 20 Karussell B; keine Reels).
-Quelle: ../Woche-NEU/TagNN (auch ../Woche-NEU/Archiv/TagNN), Dateien je Teil A/B:
+Quelle: ../2_Fertige-Tage/TagNN (auch ../2_Fertige-Tage/Archiv/TagNN), Dateien je Teil A/B:
 TagNN_Beitrag-A.png, TagNN_Karussell-A_1.png …, TagNN_Beitrag-A_Caption.txt, TagNN_Karussell-A_Caption.txt.
 Ältere Tage ohne „-A/-B“ (Tag44_Beitrag.png, Tag44_Karussell_1.png) gelten als Teil A.
 iCloud-Dubletten („… 2.png“) werden ignoriert.
+Story (seit 21.12.2026, config.json → "story"): liegt TagNN_Story.png (1080×1920) oder
+TagNN_Story.mp4 im Tagesordner, wird sie zur Story-Zeit eingeplant (ohne Caption). Rhythmus jeden
+2. Tag ab "erster_tag" – fehlt an einem Story-Tag die Datei, gibt es eine Warnung.
 Zwei ältere Tage an einem Datum: „Tag35+Tag36“ → Teil A aus Tag35, Teil B aus Tag36 (dessen Teil A).
 Ergebnis: entwurf/<YYYY-MM-DD>_<HHMM>_<typ>/ mit post.json und Medien (JPG/MP4, ASCII-Namen),
 danach vorschau.py → entwurf/vorschau.html.  Freigabe: freigeben.py (erst nach Ja).
@@ -26,7 +29,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 ENTWURF = ROOT / "entwurf"
-QUELLE = ROOT.parent / "Woche-NEU"
+QUELLE = ROOT.parent / "2_Fertige-Tage"
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 DUBLETTE = re.compile(r" \d+\.(png|mp4|txt)$")
 
@@ -91,7 +94,7 @@ def schreibe(datum, zeit, typ, tag, medien_src, text, warnungen):
     medien = []
     for i, src in enumerate(medien_src, 1):
         if src.suffix.lower() == ".mp4":
-            ziel = d / "reel.mp4"
+            ziel = d / ("story.mp4" if typ == "story" else "reel.mp4")
             subprocess.run([ffmpeg(), "-loglevel", "error", "-y", "-i", str(src), "-c", "copy",
                             "-movflags", "+faststart", str(ziel)], check=True)
         else:
@@ -102,8 +105,32 @@ def schreibe(datum, zeit, typ, tag, medien_src, text, warnungen):
             "medien": medien, "caption": text}
     (d / "post.json").write_text(json.dumps(post, ensure_ascii=False, indent=2) + "\n",
                                  encoding="utf-8")
-    warnungen += pruefe_caption(text, f"{tag} {typ}")
+    if typ != "story":
+        warnungen += pruefe_caption(text, f"{tag} {typ}")
     print(f"  {name}  ({len(medien)} Datei(en))")
+
+
+def story(datum, tag, warnungen):
+    cfg = CONFIG.get("story")
+    if not cfg:
+        return
+    o = finde_tag(tag)
+    dateien = [o / f"{tag}_Story.{e}" for e in ("png", "jpg", "mp4")]
+    vorhanden = [p for p in dateien if p.exists()]
+    soll = (datum - date.fromisoformat(cfg["erster_tag"])).days % cfg["rhythmus_tage"] == 0 \
+        and datum >= date.fromisoformat(cfg["erster_tag"])
+    if not vorhanden:
+        if soll:
+            warnungen.append(f"{tag} ({datum:%d.%m.}): Story-Tag, aber keine {tag}_Story.png/.mp4")
+        return
+    if not soll:
+        warnungen.append(f"{tag} ({datum:%d.%m.}): Story liegt vor, obwohl kein Story-Tag – wird trotzdem eingeplant")
+    src = vorhanden[0]
+    if src.suffix.lower() != ".mp4":
+        w, h = Image.open(src).size
+        if abs(w / h - 9 / 16) > 0.02:
+            warnungen.append(f"{tag}: Story ist {w}×{h}, nicht 9:16")
+    schreibe(datum, cfg["zeit"], "story", tag, [src], "", warnungen)
 
 
 def main():
@@ -136,6 +163,7 @@ def main():
                 if not 2 <= len(medien) <= 20:
                     sys.exit(f"{tag} {art}: {len(medien)} Slides (erlaubt 2–20).")
             schreibe(datum, zeit, typ, tag, medien, caption(o, tag, art), warnungen)
+        story(datum, teile[0], warnungen)
 
     for w in warnungen:
         print("WARNUNG:", w)

@@ -46,6 +46,9 @@ def main():
         shutil.move(str(d), ziel)
         print("freigegeben:", d.name, "·", json.loads((ziel / "post.json").read_text())["quelle"])
 
+    # Freigabe-Ordner (1_Zur-Freigabe) neu bauen: zeigt danach nur noch, was noch offen ist
+    subprocess.run([sys.executable, str(ROOT / "vorschau_ordner.py")], check=False)
+
     git("add", "queue")
     git("commit", "-m", f"Freigabe {ordner[0].name[:10]} bis {ordner[-1].name[:10]}")
     git("pull", "--rebase", "--quiet")

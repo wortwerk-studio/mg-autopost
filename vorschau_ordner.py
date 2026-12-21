@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packt die Entwürfe aus entwurf/ in einen Ordner zum Durchklicken (wie Himmelstakt/Upload-Bereit):
 
-  Menschlichgesagt/Vorschau/
+  Menschlichgesagt/1_Zur-Freigabe/
     00_Raster-Vorschau.png            – so sieht das Profil mit diesen Posts aus (neueste oben)
     Tag52_Mo-14.12./
       Tagesplan.txt
@@ -9,11 +9,12 @@
       2_12-Uhr_Karussell/Slide_01.jpg … + Karussell-Caption.txt
       3_17-Uhr_Beitrag/…
       4_20-Uhr_Karussell/…
+      (an Story-Tagen zusätzlich x_17-Uhr_Story/Story.jpg – erscheint nicht im Raster)
 
   python3 vorschau_ordner.py
 
 Nur zum Ansehen: Eingeplant und hochgeladen wird weiterhin nur über freigeben.py nach dem Ja zur Freigabe.
-Der Ordner Vorschau/ wird bei jedem Lauf komplett neu gebaut.
+Der Ordner 1_Zur-Freigabe/ wird bei jedem Lauf komplett neu gebaut.
 """
 import json
 import shutil
@@ -25,7 +26,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 ENTWURF = ROOT / "entwurf"
-ZIEL = ROOT.parent / "Vorschau"
+ZIEL = ROOT.parent / "1_Zur-Freigabe"
 TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 
@@ -35,12 +36,15 @@ def main():
         pj = d / "post.json"
         if pj.exists():
             posts.append((d, json.loads(pj.read_text(encoding="utf-8"))))
-    if not posts:
-        raise SystemExit("Keine Entwürfe in entwurf/.")
-
     if ZIEL.exists():
         shutil.rmtree(ZIEL)
     ZIEL.mkdir()
+    if not posts:  # alles freigegeben: Ordner leeren, damit nichts Altes nach „offen“ aussieht
+        (ZIEL / "Gerade wartet nichts auf deine Freigabe.txt").write_text(
+            "Alle Entwürfe sind freigegeben. Der nächste Block erscheint hier, sobald er fertig ist.\n",
+            encoding="utf-8")
+        print(f"{ZIEL} · nichts offen")
+        return
 
     je_tag = defaultdict(list)
     for d, p in posts:
@@ -49,7 +53,7 @@ def main():
     raster = []
     for datum in sorted(je_tag):
         tag = date.fromisoformat(datum)
-        eintraege = sorted(je_tag[datum], key=lambda x: x[1]["zeit"])
+        eintraege = sorted(je_tag[datum], key=lambda x: (x[1]["zeit"], x[1].get("typ") == "story"))
         quelle = eintraege[0][1].get("quelle", "")
         tagnr = quelle if quelle.startswith("Tag") else "Tag"
         tordner = ZIEL / f"{tagnr}_{TAGE[tag.weekday()]}-{tag:%d.%m.}"
@@ -58,13 +62,19 @@ def main():
         for i, (d, p) in enumerate(eintraege, 1):
             uhr = p["zeit"][11:16]
             karussell = p.get("typ") == "karussell"
-            art = "Karussell" if karussell else "Beitrag"
+            story = p.get("typ") == "story"
+            art = "Karussell" if karussell else "Story" if story else "Beitrag"
             pordner = tordner / f"{i}_{uhr[:2]}-Uhr_{art}"
             pordner.mkdir()
-            medien = [m for m in p.get("medien", []) if (d / m).suffix.lower() in (".jpg", ".jpeg", ".png")]
+            medien = [m for m in p.get("medien", []) if (d / m).suffix.lower() in (".jpg", ".jpeg", ".png", ".mp4")]
             for k, m in enumerate(medien, 1):
-                name = f"Slide_{k:02d}" if karussell else "Beitrag"
+                name = f"Slide_{k:02d}" if karussell else art
                 shutil.copy2(d / m, pordner / f"{name}{(d / m).suffix.lower()}")
+            if story:
+                plan.append(f"{uhr}  Story (nur Instagram, ohne Caption, 24 Std. sichtbar)")
+                plan.append("")
+                continue
+            medien = [m for m in medien if not m.lower().endswith(".mp4")]
             caption = p.get("caption", "")
             (pordner / f"{art}-Caption.txt").write_text(caption + "\n", encoding="utf-8")
             if medien:
@@ -92,6 +102,8 @@ def main():
     # Alle Captions in einer Datei (zum schnellen Lesen, auch am Handy)
     teile = []
     for d, p in sorted(posts, key=lambda x: x[1]["zeit"]):
+        if p.get("typ") == "story":
+            continue
         z = p["zeit"]
         t = date.fromisoformat(z[:10])
         art = "Karussell" if p.get("typ") == "karussell" else "Beitrag"

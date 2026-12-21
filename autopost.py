@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Veröffentlicht freigegebene Beiträge aus queue/ über die Instagram-Schnittstelle.
 
-Läuft in GitHub Actions (siehe .github/workflows/). Pro Lauf wird höchstens
-EIN fälliger Beitrag veröffentlicht. Der Stand steht in state/posted.json.
+Läuft in GitHub Actions (siehe .github/workflows/). Pro Lauf werden alle fälligen Beiträge
+veröffentlicht (höchstens MAX_PRO_LAUF), der älteste zuerst; bei gleicher Uhrzeit kommt die
+Story nach dem Beitrag. Ein Fehler bei einem Beitrag hält die übrigen nicht auf.
+Der Stand steht in state/posted.json.
+
+Typen: feed (Bild), karussell, reel, story (Bild oder Video im Hochformat 9:16, ohne Caption,
+ohne Sticker/Musik – das kann die Schnittstelle nicht; wird nicht auf Facebook mitgepostet).
 
   python3 autopost.py run                      # fälligen Beitrag posten (braucht IG_TOKEN)
   python3 autopost.py run --dry-run [--now 2026-12-08T12:10]
@@ -33,6 +38,7 @@ CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 TZ = ZoneInfo(CONFIG["zeitzone"])
 IG_HOST = "https://graph.instagram.com"
 FB_HOST = "https://graph.facebook.com"
+MAX_PRO_LAUF = 3
 
 
 class ApiFehler(Exception):
@@ -72,7 +78,7 @@ def lade_posts():
             p["ordner"] = d.name
             p["zeitpunkt"] = datetime.fromisoformat(p["zeit"]).replace(tzinfo=TZ)
             posts.append(p)
-    posts.sort(key=lambda p: p["zeitpunkt"])
+    posts.sort(key=lambda p: (p["zeitpunkt"], p.get("typ") == "story"))
     return posts
 
 
@@ -233,9 +239,15 @@ class Instagram:
             c = self._container(ig_id, ki, media_type="REELS",
                                 video_url=media_url(o, post["medien"][0]),
                                 caption=cap, share_to_feed="true")
+        elif typ == "story":
+            datei = post["medien"][0]
+            quelle = ({"video_url": media_url(o, datei)} if datei.lower().endswith(".mp4")
+                      else {"image_url": media_url(o, datei)})
+            c = self.post(f"{ig_id}/media", media_type="STORIES", **quelle)["id"]
         else:
             raise ApiFehler(f"Unbekannter Typ {typ}")
-        self.warte_fertig(c, max_sek=420 if typ == "reel" else 180)
+        video = typ == "reel" or (typ == "story" and post["medien"][0].lower().endswith(".mp4"))
+        self.warte_fertig(c, max_sek=420 if video else 180)
         media_id = self.post(f"{ig_id}/media_publish", creation_id=c)["id"]
         try:
             link = self.get(media_id, fields="permalink").get("permalink")
@@ -307,6 +319,9 @@ def facebook_mitposten(p, eintrag):
     """Nach erfolgreichem Instagram-Post auch auf Facebook posten. Fehler nur als Warnung."""
     if not CONFIG.get("facebook_mitposten"):
         return  # Schalter in config.json – erst nach Viviens Ja auf true
+    if p.get("typ") == "story":
+        eintrag["facebook"] = "story_nur_instagram"
+        return  # Storys nur auf Instagram
     token = lies_fb_token()
     if not token:
         log("Hinweis: kein Facebook-Schlüssel (FB_TOKEN) – nur auf Instagram gepostet.")
@@ -338,7 +353,7 @@ def cmd_run(args):
              else datetime.now(TZ))
     state = lade_state()
     max_spaet = timedelta(hours=CONFIG["max_verspaetung_stunden"])
-    faellig = None
+    faellig = []
     geaendert = False
     for p in lade_posts():
         if p["ordner"] in state:
@@ -350,49 +365,65 @@ def cmd_run(args):
             state[p["ordner"]] = {"status": "verpasst", "notiert": jetzt.isoformat(timespec="minutes")}
             geaendert = True
             continue
-        faellig = p
-        break
+        faellig.append(p)
 
-    if faellig is None:
+    if not faellig:
         log(f"{jetzt:%d.%m. %H:%M}: nichts fällig.")
         if geaendert and not args.dry_run:
             speichere_state(state)
         return 0
+    if len(faellig) > MAX_PRO_LAUF:
+        log(f"{len(faellig)} Beiträge fällig – dieser Lauf postet die ersten {MAX_PRO_LAUF}, "
+            "der Rest kommt im nächsten Lauf.")
+        faellig = faellig[:MAX_PRO_LAUF]
 
-    p = faellig
-    log(f"Fällig: {p['ordner']} ({p['typ']}, {len(p['medien'])} Datei(en), Quelle {p.get('quelle')})")
-    urls = [media_url(p["ordner"], m) for m in p["medien"]]
     if args.dry_run:
-        for u in urls:
-            log(f"  würde laden: {u}")
-        log("  Caption: " + p["caption"].replace("\n", " ⏎ ")[:200])
-        return 0
-
-    fehlend = [u for u in urls if not url_erreichbar(u)]
-    if fehlend:
-        log(f"Dateien noch nicht öffentlich erreichbar (GitHub Pages baut evtl. noch): {fehlend[0]}")
-        log("Nächster Lauf versucht es erneut.")
-        if geaendert:
-            speichere_state(state)
+        for p in faellig:
+            log(f"Fällig: {p['ordner']} ({p['typ']}, {len(p['medien'])} Datei(en), Quelle {p.get('quelle')})")
+            for m in p["medien"]:
+                log(f"  würde laden: {media_url(p['ordner'], m)}")
+            if p["typ"] != "story":
+                log("  Caption: " + p["caption"].replace("\n", " ⏎ ")[:200])
         return 0
 
     token = lies_token()
     if not token:
         log("FEHLER: IG_TOKEN fehlt.")
+        if geaendert:
+            speichere_state(state)
         return 1
     ig = Instagram(token)
     ig_id = ig.konto()
+    fehler = False
+    for p in faellig:
+        if not poste_einen(ig, ig_id, p, state, jetzt):
+            fehler = True
+    return 1 if fehler else 0
 
-    # Schutz gegen Doppelposts (z. B. wenn der letzte Stand nicht gespeichert wurde)
-    if p["caption"].strip() in ig.letzte_captions(ig_id):
+
+def poste_einen(ig, ig_id, p, state, jetzt):
+    """Einen fälligen Beitrag veröffentlichen. True = erledigt oder später erneut versuchen,
+    False = Fehler bei Instagram."""
+    log(f"Fällig: {p['ordner']} ({p['typ']}, {len(p['medien'])} Datei(en), Quelle {p.get('quelle')})")
+    urls = [media_url(p["ordner"], m) for m in p["medien"]]
+    fehlend = [u for u in urls if not url_erreichbar(u)]
+    if fehlend:
+        log(f"Dateien noch nicht öffentlich erreichbar (GitHub Pages baut evtl. noch): {fehlend[0]}")
+        log("Nächster Lauf versucht es erneut.")
+        speichere_state(state)
+        return True
+
+    # Schutz gegen Doppelposts (z. B. wenn der letzte Stand nicht gespeichert wurde).
+    # Storys haben keine Caption und stehen nicht in /media – dort hilft nur der Stand.
+    if p["typ"] != "story" and p["caption"].strip() in ig.letzte_captions(ig_id):
         log("Gleiche Caption ist schon online – als veröffentlicht vermerkt, nicht erneut gepostet.")
         state[p["ordner"]] = {"status": "schon_online", "notiert": jetzt.isoformat(timespec="minutes")}
         speichere_state(state)
-        return 0
+        return True
 
     try:
         media_id, link = ig.veroeffentliche(ig_id, p)
-    except ApiFehler as e:
+    except (ApiFehler, requests.RequestException) as e:
         log(f"FEHLER beim Veröffentlichen von {p['ordner']}: {e}")
         n = state.get("_fehlversuche", {}).get(p["ordner"], 0) + 1
         state.setdefault("_fehlversuche", {})[p["ordner"]] = n
@@ -400,9 +431,9 @@ def cmd_run(args):
             state[p["ordner"]] = {"status": "fehler", "meldung": str(e)[:300],
                                   "notiert": jetzt.isoformat(timespec="minutes")}
         speichere_state(state)
-        return 1
+        return False
 
-    eintrag = {"status": "veroeffentlicht", "media_id": media_id, "link": link,
+    eintrag = {"status": "veroeffentlicht", "typ": p["typ"], "media_id": media_id, "link": link,
                "gepostet": datetime.now(TZ).isoformat(timespec="minutes")}
     state[p["ordner"]] = eintrag
     state.get("_fehlversuche", {}).pop(p["ordner"], None)
@@ -410,7 +441,7 @@ def cmd_run(args):
     log(f"Veröffentlicht: {p['ordner']} → {link or media_id}")
     facebook_mitposten(p, eintrag)
     speichere_state(state)
-    return 0
+    return True
 
 
 def cmd_check(args):
