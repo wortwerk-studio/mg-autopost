@@ -88,7 +88,7 @@ def main():
             (pordner / f"{art}-Caption.txt").write_text(caption + "\n", encoding="utf-8")
             if medien:
                 raster.append((p["zeit"], d / medien[0], karussell))
-            zeilen = [z for z in caption.split("\n") if z.strip() and not z.startswith("#")]
+            zeilen = [z for z in caption.split("\n") if z.strip() and not z.startswith("#") and " | " not in z]  # Suchbegriff-Zeile ist kein Aufruf
             cta = zeilen[-1] if zeilen else ""
             plan.append(f"{uhr}  {art}" + (f" ({len(medien)} Bilder)" if karussell else "")
                         + ("  · Video mit Musik, auch auf Facebook" if reel else "")
