@@ -456,6 +456,13 @@ def cmd_check(args):
     ig_id = ig.konto()
     lim = ig.get(f"{ig_id}/content_publishing_limit", fields="quota_usage,config")
     log(f"Verbunden mit @{CONFIG['instagram_username']} (ID {ig_id}). Limit: {json.dumps(lim.get('data', lim))}")
+    # Test (21.12.2026): Darf das Konto Instagram-Musik für Reels suchen? (Audio-API, nur lesen)
+    try:
+        mus = ig.get("ig_audio", audio_type="music", user_id=ig_id, search_query="piano").get("data", [])
+        log(f"Musik für Reels (Audio-API): verfügbar, {len(mus)} Treffer für „piano“"
+            + (f", z. B. „{mus[0].get('title')}“ – {mus[0].get('display_artist')}" if mus else "") + ".")
+    except (ApiFehler, requests.RequestException) as e:
+        log(f"Musik für Reels (Audio-API): nicht verfügbar – {e}")
     fb_token = lies_fb_token()
     if not fb_token:
         log("Facebook: kein Schlüssel (Secret FB_TOKEN fehlt) – es wird nur auf Instagram gepostet.")
