@@ -63,7 +63,8 @@ def main():
             uhr = p["zeit"][11:16]
             karussell = p.get("typ") == "karussell"
             story = p.get("typ") == "story"
-            art = "Karussell" if karussell else "Story" if story else "Beitrag"
+            reel = p.get("typ") == "reel"
+            art = "Karussell" if karussell else "Story" if story else "Reel" if reel else "Beitrag"
             pordner = tordner / f"{i}_{uhr[:2]}-Uhr_{art}"
             pordner.mkdir()
             medien = [m for m in p.get("medien", []) if (d / m).suffix.lower() in (".jpg", ".jpeg", ".png", ".mp4")]
@@ -83,6 +84,7 @@ def main():
             zeilen = [z for z in caption.split("\n") if z.strip() and not z.startswith("#")]
             cta = zeilen[-1] if zeilen else ""
             plan.append(f"{uhr}  {art}" + (f" ({len(medien)} Bilder)" if karussell else "")
+                        + ("  · Video mit Musik, auch auf Facebook" if reel else "")
                         + ("  · KI-Bilder" if p.get("ki_label") else ""))
             plan.append(f"       Aufruf: {cta}")
             plan.append("")
@@ -108,7 +110,7 @@ def main():
             continue
         z = p["zeit"]
         t = date.fromisoformat(z[:10])
-        art = "Karussell" if p.get("typ") == "karussell" else "Beitrag"
+        art = {"karussell": "Karussell", "reel": "Reel"}.get(p.get("typ"), "Beitrag")
         strich = "━" * 24
         teile.append(f"{strich}\n{TAGE[t.weekday()]} {t:%d.%m.} · {z[11:16]} Uhr · {art}\n{strich}\n\n{p.get('caption', '')}\n")
     if teile:

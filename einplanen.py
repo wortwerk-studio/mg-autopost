@@ -10,7 +10,8 @@ TagNN_Beitrag-A.png, TagNN_Karussell-A_1.png …, TagNN_Beitrag-A_Caption.txt, T
 Ältere Tage ohne „-A/-B“ (Tag44_Beitrag.png, Tag44_Karussell_1.png) gelten als Teil A.
 iCloud-Dubletten („… 2.png“) werden ignoriert.
 Story (seit 21.12.2026, config.json → "story"): liegt TagNN_Story.png (1080×1920) oder
-TagNN_Story.mp4 im Tagesordner, wird sie zur Story-Zeit eingeplant (ohne Caption). Rhythmus jeden
+TagNN_Story.mp4 im Tagesordner, wird sie zur Story-Zeit eingeplant (ohne Caption).
+Reel (seit 21.12.2026, config.json → "reel"): TagNN_Reel.mp4 + TagNN_Reel_Caption.txt → zur Reel-Zeit. Rhythmus jeden
 2. Tag ab "erster_tag" – fehlt an einem Story-Tag die Datei, gibt es eine Warnung.
 Zwei ältere Tage an einem Datum: „Tag35+Tag36“ → Teil A aus Tag35, Teil B aus Tag36 (dessen Teil A).
 Ergebnis: entwurf/<YYYY-MM-DD>_<HHMM>_<typ>/ mit post.json und Medien (JPG/MP4, ASCII-Namen),
@@ -133,6 +134,21 @@ def story(datum, tag, warnungen):
     schreibe(datum, cfg["zeit"], "story", tag, [src], "", warnungen)
 
 
+def reel(datum, tag, warnungen):
+    """Reel mit eingebauter Musik (seit 21.12.2026): TagNN_Reel.mp4 + TagNN_Reel_Caption.txt."""
+    cfg = CONFIG.get("reel")
+    if not cfg:
+        return
+    o = finde_tag(tag)
+    src = o / f"{tag}_Reel.mp4"
+    if not src.exists():
+        return
+    cap = o / f"{tag}_Reel_Caption.txt"
+    if not cap.exists():
+        sys.exit(f"Caption fehlt: {cap.name}")
+    schreibe(datum, cfg["zeit"], "reel", tag, [src], cap.read_text(encoding="utf-8").strip(), warnungen)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("start", help="Datum des ersten Tags, z. B. 2026-12-08")
@@ -164,6 +180,7 @@ def main():
                     sys.exit(f"{tag} {art}: {len(medien)} Slides (erlaubt 2–20).")
             schreibe(datum, zeit, typ, tag, medien, caption(o, tag, art), warnungen)
         story(datum, teile[0], warnungen)
+        reel(datum, teile[0], warnungen)
 
     for w in warnungen:
         print("WARNUNG:", w)
