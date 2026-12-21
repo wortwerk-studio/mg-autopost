@@ -71,7 +71,8 @@ def main():
                 name = f"Slide_{k:02d}" if karussell else art
                 shutil.copy2(d / m, pordner / f"{name}{(d / m).suffix.lower()}")
             if story:
-                plan.append(f"{uhr}  Story (nur Instagram, ohne Caption, 24 Std. sichtbar)")
+                plan.append(f"{uhr}  Story" + (" als Video mit Musik" if any(m.lower().endswith(".mp4") for m in medien) else "")
+                            + " (nur Instagram, ohne Caption, 24 Std. sichtbar)")
                 plan.append("")
                 continue
             medien = [m for m in medien if not m.lower().endswith(".mp4")]

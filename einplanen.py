@@ -115,7 +115,7 @@ def story(datum, tag, warnungen):
     if not cfg:
         return
     o = finde_tag(tag)
-    dateien = [o / f"{tag}_Story.{e}" for e in ("png", "jpg", "mp4")]
+    dateien = [o / f"{tag}_Story.{e}" for e in ("mp4", "jpg", "png")]  # Video mit Musik zuerst
     vorhanden = [p for p in dateien if p.exists()]
     soll = (datum - date.fromisoformat(cfg["erster_tag"])).days % cfg["rhythmus_tage"] == 0 \
         and datum >= date.fromisoformat(cfg["erster_tag"])
