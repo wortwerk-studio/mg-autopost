@@ -349,7 +349,36 @@ def url_erreichbar(url):
         return False
 
 
+def naechster_termin():
+    """Zeitpunkt des nächsten noch nicht geposteten Beitrags in der Zukunft (oder None)."""
+    state, jetzt = lade_state(), datetime.now(TZ)
+    for p in lade_posts():
+        if p["ordner"] not in state and p["zeitpunkt"] > jetzt:
+            return p["zeitpunkt"]
+    return None
+
+
 def cmd_run(args):
+    """Ein Lauf. Auf GitHub wartet er danach bis zum nächsten Beitrag, wenn der höchstens
+    WARTEN_MAX_MINUTEN entfernt ist (seit 21.12.2026: so postet der 12-Uhr-Wecker von cron-job.org
+    den 15-Uhr-Beitrag pünktlich, ohne eigenen Wecker um 15:01)."""
+    start = datetime.now(TZ)
+    rc = ein_lauf(args)
+    if args.dry_run or args.now or not os.environ.get("GITHUB_ACTIONS"):
+        return rc
+    while True:
+        naechster = naechster_termin()
+        if not naechster:
+            return rc
+        warte = (naechster - datetime.now(TZ)).total_seconds()
+        if (naechster - start).total_seconds() > CONFIG.get("warten_max_minuten", 0) * 60:
+            return rc  # gesamte Wartezeit pro Lauf begrenzt (Zeitlimit des GitHub-Jobs)
+        log(f"Nächster Beitrag um {naechster:%H:%M} – dieser Lauf wartet {max(0, warte) / 60:.0f} Min. und postet ihn dann.")
+        time.sleep(max(0, warte) + 30)
+        rc = ein_lauf(args) or rc
+
+
+def ein_lauf(args):
     jetzt = (datetime.fromisoformat(args.now).replace(tzinfo=TZ) if args.now
              else datetime.now(TZ))
     state = lade_state()

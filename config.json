@@ -29,5 +29,6 @@
   "reel": {
     "zeit": "20:00",
     "hinweis": "3 Posts pro Tag ab Di 22.12.2026 (Vivien 21.12.2026): 15 Uhr Beitrag A, 17 Uhr Karussell B (Geschichte/Comic), 20 Uhr Reel. Reel = 2_Fertige-Tage/TagNN/TagNN_Reel.mp4 + TagNN_Reel_Caption.txt (Look Designvorlagen/Reels, _Render/reel_lib.py, Musik eingebaut), auch auf Facebook. Beitrag B und Karussell A werden nicht mehr eingeplant."
-  }
+  },
+  "warten_max_minuten": 185
 }
