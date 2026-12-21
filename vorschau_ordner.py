@@ -76,6 +76,13 @@ def main():
                             + " (nur Instagram, ohne Caption, 24 Std. sichtbar)")
                 plan.append("")
                 continue
+            if reel and medien:  # Titelbild fürs Raster = Bild bei 3 Sek. (wie thumb_offset in autopost.py)
+                import imageio_ffmpeg, subprocess
+                titel = pordner / "Reel-Titelbild.jpg"
+                subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-ss", "3", "-i",
+                                str(d / medien[0]), "-frames:v", "1", str(titel)], check=False)
+                if titel.exists():
+                    raster.append((p["zeit"], titel, False))
             medien = [m for m in medien if not m.lower().endswith(".mp4")]
             caption = p.get("caption", "")
             (pordner / f"{art}-Caption.txt").write_text(caption + "\n", encoding="utf-8")
@@ -99,7 +106,11 @@ def main():
     if reihen:  # nur Storys im Entwurf → kein Raster
         bild = Image.new("RGB", (3 * W + 2 * gap, reihen * H + (reihen - 1) * gap), "white")
         for n, (_, pfad, _k) in enumerate(raster):
-            im = Image.open(pfad).convert("RGB").resize((W, H))
+            im = Image.open(pfad).convert("RGB")
+            if im.height / im.width > 1.4:  # Reel 9:16 → im Raster mittig 4:5 beschnitten
+                h = round(im.width * 5 / 4); o = (im.height - h) // 2
+                im = im.crop((0, o, im.width, o + h))
+            im = im.resize((W, H))
             bild.paste(im, ((n % 3) * (W + gap), (n // 3) * (H + gap)))
         bild.save(ZIEL / "00_Raster-Vorschau.png")
 

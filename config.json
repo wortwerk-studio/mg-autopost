@@ -8,22 +8,12 @@
   "instagram_user_id": "17841415082981454",
   "slots": [
     {
-      "zeit": "09:00",
+      "zeit": "15:00",
       "typ": "feed",
-      "teil": "A"
-    },
-    {
-      "zeit": "12:00",
-      "typ": "karussell",
       "teil": "A"
     },
     {
       "zeit": "17:00",
-      "typ": "feed",
-      "teil": "B"
-    },
-    {
-      "zeit": "20:00",
       "typ": "karussell",
       "teil": "B"
     }
@@ -34,10 +24,10 @@
     "zeit": "17:00",
     "rhythmus_tage": 2,
     "erster_tag": "2026-12-22",
-    "hinweis": "Story jeden 2. Tag ab Di 22.12.2026 (Vivien 21.12.2026). Datei 2_Fertige-Tage/TagNN/TagNN_Story.png (1080x1920) oder TagNN_Story.mp4. Kommt im selben Lauf direkt nach dem 17-Uhr-Beitrag. Nur Instagram, kein Facebook."
+    "hinweis": "Story jeden 2. Tag ab Di 22.12.2026 (Vivien 21.12.2026). Datei 2_Fertige-Tage/TagNN/TagNN_Story.png (1080x1920) oder TagNN_Story.mp4. Kommt im selben Lauf direkt nach dem 17-Uhr-Karussell. Nur Instagram, kein Facebook."
   },
   "reel": {
-    "zeit": "19:00",
-    "hinweis": "Reel mit eingebauter Musik (Vivien 21.12.2026): liegt 2_Fertige-Tage/TagNN/TagNN_Reel.mp4 + TagNN_Reel_Caption.txt vor, wird es zu dieser Zeit eingeplant (auch auf Facebook, wenn facebook_mitposten). Kein Reel-Datei = kein Reel an dem Tag."
+    "zeit": "20:00",
+    "hinweis": "3 Posts pro Tag ab Di 22.12.2026 (Vivien 21.12.2026): 15 Uhr Beitrag A, 17 Uhr Karussell B (Geschichte/Comic), 20 Uhr Reel. Reel = 2_Fertige-Tage/TagNN/TagNN_Reel.mp4 + TagNN_Reel_Caption.txt (Look Designvorlagen/Reels, _Render/reel_lib.py, Musik eingebaut), auch auf Facebook. Beitrag B und Karussell A werden nicht mehr eingeplant."
   }
 }

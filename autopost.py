@@ -238,7 +238,8 @@ class Instagram:
         elif typ == "reel":
             c = self._container(ig_id, ki, media_type="REELS",
                                 video_url=media_url(o, post["medien"][0]),
-                                caption=cap, share_to_feed="true")
+                                caption=cap, share_to_feed="true",
+                                thumb_offset="3000")  # Titelbild mit Text, nicht das schwarze erste Bild
         elif typ == "story":
             datei = post["medien"][0]
             quelle = ({"video_url": media_url(o, datei)} if datei.lower().endswith(".mp4")

@@ -3,8 +3,8 @@
 
   python3 einplanen.py 2026-12-07 Tag45 Tag46 Tag47   # Tag45 → 07.12., Tag46 → 08.12., …
 
-Zeiten und Typen pro Tag kommen aus config.json → "slots" (seit 04.12.2026: 09 Beitrag A,
-12 Karussell A, 17 Beitrag B, 20 Karussell B; keine Reels).
+Zeiten und Typen pro Tag kommen aus config.json → "slots" (seit 22.12.2026: 15 Uhr Beitrag A,
+17 Uhr Karussell B, dazu 20 Uhr Reel aus "reel"; vom 04.12. bis 21.12.2026 waren es 09/12/17/20 Uhr ohne Reels).
 Quelle: ../2_Fertige-Tage/TagNN (auch ../2_Fertige-Tage/Archiv/TagNN), Dateien je Teil A/B:
 TagNN_Beitrag-A.png, TagNN_Karussell-A_1.png …, TagNN_Beitrag-A_Caption.txt, TagNN_Karussell-A_Caption.txt.
 Ältere Tage ohne „-A/-B“ (Tag44_Beitrag.png, Tag44_Karussell_1.png) gelten als Teil A.
