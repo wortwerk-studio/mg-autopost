@@ -455,5 +455,29 @@
   "2026-12-21_2000_karussell": {
     "notiert": "2026-12-21T20:02+01:00",
     "status": "schon_online"
+  },
+  "2026-12-22_1500_feed": {
+    "facebook": "https://www.facebook.com/1418203961370282_122129964267502350",
+    "gepostet": "2026-12-22T15:01+01:00",
+    "link": "https://www.instagram.com/p/DhQOGERjaGN/",
+    "media_id": "18144276148724240",
+    "status": "veroeffentlicht",
+    "typ": "feed"
+  },
+  "2026-12-22_1700_karussell": {
+    "facebook": "https://www.facebook.com/1418203961370282_122130001551502350",
+    "gepostet": "2026-12-22T17:01+01:00",
+    "link": "https://www.instagram.com/p/DhQbw8Fjadb/",
+    "media_id": "17997652752110995",
+    "status": "veroeffentlicht",
+    "typ": "karussell"
+  },
+  "2026-12-22_1700_story": {
+    "facebook": "story_nur_instagram",
+    "gepostet": "2026-12-22T17:02+01:00",
+    "link": "https://www.instagram.com/stories/menschlichgesagt/4057865651749609324",
+    "media_id": "17874413481638778",
+    "status": "veroeffentlicht",
+    "typ": "story"
   }
 }
