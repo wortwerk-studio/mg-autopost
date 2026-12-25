@@ -531,5 +531,21 @@
   "2026-12-24_2000_reel": {
     "notiert": "2026-12-24T20:01+01:00",
     "status": "schon_online"
+  },
+  "2026-12-25_1500_feed": {
+    "facebook": "https://www.facebook.com/1418203961370282_122130595005502350",
+    "gepostet": "2026-12-25T15:01+01:00",
+    "link": "https://www.instagram.com/p/DhX8dn5lDwv/",
+    "media_id": "18296777083291225",
+    "status": "veroeffentlicht",
+    "typ": "feed"
+  },
+  "2026-12-25_1700_karussell": {
+    "facebook": "https://www.facebook.com/1418203961370282_122130619683502350",
+    "gepostet": "2026-12-25T17:01+01:00",
+    "link": "https://www.instagram.com/p/DhYKMPzmkbT/",
+    "media_id": "18145156141626547",
+    "status": "veroeffentlicht",
+    "typ": "karussell"
   }
 }
