@@ -23,6 +23,7 @@ import argparse
 import base64
 import json
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
@@ -65,6 +66,48 @@ def speichere_state(state):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
                      encoding="utf-8")
+
+
+def mische_state(fremd, eigen):
+    """Zwei Stände zusammenführen (z. B. GitHub-Stand + Stand dieses Laufs). Nichts geht
+    verloren; „veröffentlicht“ gewinnt immer, damit nie etwas doppelt gepostet wird."""
+    neu = dict(fremd)
+    for k, v in eigen.items():
+        if k == "_fehlversuche":
+            fv = dict(neu.get("_fehlversuche", {}))
+            for o, n in v.items():
+                fv[o] = max(n, fv.get(o, 0))
+            neu["_fehlversuche"] = fv
+        elif k not in neu:
+            neu[k] = v
+        elif v.get("status") == "veroeffentlicht" and neu[k].get("status") != "veroeffentlicht":
+            neu[k] = v
+    fv = {o: n for o, n in neu.get("_fehlversuche", {}).items() if o not in neu}
+    if fv:
+        neu["_fehlversuche"] = fv
+    else:
+        neu.pop("_fehlversuche", None)
+    return neu
+
+
+def stand_abgleichen(state):
+    """Auf GitHub: den neuesten Stand von main holen und einmischen. Grund (26.12.2026): Ein
+    Lauf, der während eines anderen wartenden Laufs gestartet wurde, kannte dessen Posts nicht
+    und hat die 17-Uhr-Story doppelt gepostet (Storys haben keine Caption-Prüfung)."""
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return state
+    try:
+        subprocess.run(["git", "fetch", "-q", "origin", "main"], cwd=ROOT, check=True, timeout=60)
+        roh = subprocess.run(["git", "show", "origin/main:state/posted.json"], cwd=ROOT,
+                             check=True, timeout=30, capture_output=True, text=True).stdout
+        neu = mische_state(json.loads(roh), state)
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        log(f"Hinweis: neuester Stand von GitHub nicht lesbar ({e}) – arbeite mit dem lokalen.")
+        return state
+    if neu != state:
+        log("Stand mit dem neuesten GitHub-Stand abgeglichen.")
+        speichere_state(neu)
+    return neu
 
 
 def lade_posts():
@@ -202,6 +245,24 @@ class Instagram:
             if time.time() - start > max_sek:
                 raise ApiFehler(f"Container {container_id} nach {max_sek}s nicht fertig ({st})")
             time.sleep(10)
+
+    def story_schon_online(self, ig_id, zeitpunkt):
+        """True, wenn seit kurz vor dem geplanten Zeitpunkt schon eine Story online ist
+        (zweiter Schutz gegen doppelte Storys). Fehler der Abfrage blockieren nichts."""
+        try:
+            data = self.get(f"{ig_id}/stories", fields="id,timestamp", limit=25).get("data", [])
+        except (ApiFehler, requests.RequestException) as e:
+            log(f"Hinweis: aktuelle Storys nicht abfragbar ({e}) – poste trotzdem.")
+            return False
+        grenze = zeitpunkt - timedelta(minutes=10)
+        for m in data:
+            try:
+                ts = datetime.strptime(m.get("timestamp", ""), "%Y-%m-%dT%H:%M:%S%z")
+            except ValueError:
+                continue
+            if ts >= grenze:
+                return True
+        return False
 
     def letzte_captions(self, ig_id):
         data = self.get(f"{ig_id}/media", fields="caption,timestamp", limit=15).get("data", [])
@@ -382,6 +443,8 @@ def ein_lauf(args):
     jetzt = (datetime.fromisoformat(args.now).replace(tzinfo=TZ) if args.now
              else datetime.now(TZ))
     state = lade_state()
+    if not args.dry_run:
+        state = stand_abgleichen(state)
     max_spaet = timedelta(hours=CONFIG["max_verspaetung_stunden"])
     faellig = []
     geaendert = False
@@ -447,6 +510,12 @@ def poste_einen(ig, ig_id, p, state, jetzt):
     # Storys haben keine Caption und stehen nicht in /media – dort hilft nur der Stand.
     if p["typ"] != "story" and p["caption"].strip() in ig.letzte_captions(ig_id):
         log("Gleiche Caption ist schon online – als veröffentlicht vermerkt, nicht erneut gepostet.")
+        state[p["ordner"]] = {"status": "schon_online", "notiert": jetzt.isoformat(timespec="minutes")}
+        speichere_state(state)
+        return True
+
+    if p["typ"] == "story" and ig.story_schon_online(ig_id, p["zeitpunkt"]):
+        log("Seit dem geplanten Zeitpunkt ist schon eine Story online – nicht erneut gepostet.")
         state[p["ordner"]] = {"status": "schon_online", "notiert": jetzt.isoformat(timespec="minutes")}
         speichere_state(state)
         return True
@@ -566,6 +635,14 @@ def cmd_refresh(args):
     return 0
 
 
+def cmd_stand_mischen(args):
+    """Für den Workflow-Schritt „Stand speichern“: gesicherten eigenen Stand (args.datei) in den
+    gerade geholten GitHub-Stand einmischen, statt bei einem Konflikt abzubrechen."""
+    eigen = json.loads(Path(args.datei).read_text(encoding="utf-8"))
+    speichere_state(mische_state(lade_state(), eigen))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -574,9 +651,12 @@ def main():
     r.add_argument("--now", help="Zeit simulieren, z. B. 2026-12-08T12:10")
     sub.add_parser("check")
     sub.add_parser("refresh-token")
+    m = sub.add_parser("stand-mischen")
+    m.add_argument("datei")
     args = ap.parse_args()
     try:
-        return {"run": cmd_run, "check": cmd_check, "refresh-token": cmd_refresh}[args.cmd](args)
+        return {"run": cmd_run, "check": cmd_check, "refresh-token": cmd_refresh,
+                "stand-mischen": cmd_stand_mischen}[args.cmd](args)
     except ApiFehler as e:
         log(f"FEHLER: {e}")
         return 1

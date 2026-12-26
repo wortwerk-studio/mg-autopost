@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 230   # ein Lauf darf bis zu ~3 Std. auf den nächsten Beitrag warten (config warten_max_minuten)
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # immer den neuesten Stand, nicht den vom Startzeitpunkt (sonst doppelte Storys, 26.12.2026)
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -48,9 +50,26 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/
-          if ! git diff --cached --quiet; then
-            git commit -m "Stand aktualisiert"
-            git pull --rebase --quiet
-            git push --quiet
-          fi
+          # Eigenen Stand sichern, neuesten GitHub-Stand holen, beides zusammenführen, pushen.
+          # So bricht der Schritt nicht mehr ab, wenn ein anderer Lauf inzwischen gespeichert hat.
+          mkdir -p "$RUNNER_TEMP/stand"
+          cp -R state/. "$RUNNER_TEMP/stand/"
+          for versuch in 1 2 3 4 5; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            [ -f "$RUNNER_TEMP/stand/check.json" ] && cp "$RUNNER_TEMP/stand/check.json" state/check.json
+            python autopost.py stand-mischen "$RUNNER_TEMP/stand/posted.json"
+            git add state/
+            if git diff --cached --quiet; then
+              echo "Stand ist aktuell."
+              exit 0
+            fi
+            git commit -q -m "Stand aktualisiert"
+            if git push -q origin HEAD:main; then
+              echo "Stand gespeichert."
+              exit 0
+            fi
+            sleep $((versuch * 5))
+          done
+          echo "Stand konnte nicht gespeichert werden."
+          exit 1
