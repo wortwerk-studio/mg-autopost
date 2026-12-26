@@ -551,5 +551,13 @@
   "2026-12-25_2000_reel": {
     "notiert": "2026-12-25T20:01+01:00",
     "status": "schon_online"
+  },
+  "2026-12-26_1500_feed": {
+    "facebook": "https://www.facebook.com/1418203961370282_122130783201502350",
+    "gepostet": "2026-12-26T15:00+01:00",
+    "link": "https://www.instagram.com/p/DhahJcjj5eG/",
+    "media_id": "18015492357006386",
+    "status": "veroeffentlicht",
+    "typ": "feed"
   }
 }
