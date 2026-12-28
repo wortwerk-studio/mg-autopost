@@ -615,5 +615,21 @@
     "media_id": "18129071134939319",
     "status": "veroeffentlicht",
     "typ": "feed"
+  },
+  "2026-12-28_1700_karussell": {
+    "facebook": "https://www.facebook.com/1418203961370282_122131401243502350",
+    "gepostet": "2026-12-28T17:01+01:00",
+    "link": "https://www.instagram.com/p/Dhf4lF5JAyJ/",
+    "media_id": "18123213719048628",
+    "status": "veroeffentlicht",
+    "typ": "karussell"
+  },
+  "2026-12-28_1700_story": {
+    "facebook": "story_nur_instagram",
+    "gepostet": "2026-12-28T17:03+01:00",
+    "link": "https://www.instagram.com/stories/menschlichgesagt/4062215041678985520",
+    "media_id": "18253603072314619",
+    "status": "veroeffentlicht",
+    "typ": "story"
   }
 }
